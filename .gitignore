@@ -1,0 +1,8 @@
+/bin/
+*.exe
+deploy/.env
+.env
+assistant.local.json
+mcp.json
+logs/
+data/

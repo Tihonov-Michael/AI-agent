@@ -1,0 +1,43 @@
+# Every model call of the assistant goes through this gateway.
+# The assistant asks for the alias "main"; which real model stands behind it is decided here.
+model_list:
+  # Local model served by Ollama on the host, through its OpenAI-compatible API.
+  # The gateway runs in Docker, so "localhost" would be the container itself:
+  # host.docker.internal is the Windows host where Ollama listens on 11434.
+  # Docker Compose sets the model from OLLAMA_CHAT_MODEL in deploy/.env.
+  - model_name: main
+    litellm_params:
+      model: os.environ/OLLAMA_LITELLM_MODEL
+      api_base: http://host.docker.internal:11434/v1
+      api_key: ollama
+
+  # Embedding model for the assistant's memory (semantic search). Pull it first:
+  #   ollama pull bge-m3
+  # The assistant asks for the alias "embed" (flag -embed-model).
+  - model_name: embed
+    litellm_params:
+      model: openai/bge-m3
+      api_base: http://host.docker.internal:11434/v1
+      api_key: ollama
+
+  # Cloud model (free tier). Fill in the real model id from the provider's docs,
+  # put the key into .env. Use it with -model cloud, or as an automatic
+  # fallback (see "fallbacks" below). Uncomment together with that block.
+  # - model_name: cloud
+  #   litellm_params:
+  #     model: gemini/<MODEL_ID>
+  #     api_key: os.environ/GEMINI_API_KEY
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+  # Postgres enables virtual keys, budgets, spend logs and the admin UI
+  # (http://localhost:4000/ui). The db service is defined in docker-compose.yml.
+  database_url: os.environ/DATABASE_URL
+
+litellm_settings:
+  request_timeout: 600      # local models can be slow on long prompts
+  num_retries: 1
+  # Tracing in Langfuse: uncomment this line and set the LANGFUSE_* variables in .env.
+  # callbacks: ["langfuse_otel"]
+  # Automatic switch to the cloud model when the local one fails (needs the "cloud" model above):
+  # fallbacks: [{"main": ["cloud"]}]

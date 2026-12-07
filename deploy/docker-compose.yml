@@ -1,0 +1,51 @@
+# LLM gateway (LiteLLM Proxy) + Postgres (keys, budgets, spend) + sandbox for shell commands.
+# Not tested in the environment where this draft was written (no Docker there).
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: litellm
+      POSTGRES_USER: litellm
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}
+    volumes:
+      - litellm_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U litellm -d litellm"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  litellm:
+    image: ghcr.io/berriai/litellm:main-stable   # check the current tag in the LiteLLM docs
+    ports:
+      - "4000:4000"
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://litellm:${POSTGRES_PASSWORD}@db:5432/litellm
+      OLLAMA_LITELLM_MODEL: "openai/${OLLAMA_CHAT_MODEL:-qwen4}"
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./litellm_config.yaml:/app/config.yaml:ro
+    command: ["--config", "/app/config.yaml", "--port", "4000"]
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # reach Ollama / llama.cpp running on the host
+    restart: unless-stopped
+
+  sandbox:
+    build: ./sandbox
+    container_name: assistant-sandbox
+    command: ["sleep", "infinity"]
+    working_dir: /workspace
+    volumes:
+      - ../workspace:/workspace
+    mem_limit: 2g
+    pids_limit: 256
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+volumes:
+  litellm_db:
